@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,47 @@ import click
 from click import ClickException
 
 from zensical import build, serve, version
+from zensical.config import get_config
+
+# ----------------------------------------------------------------------------
+# Deployment
+# ----------------------------------------------------------------------------
+
+
+def deploy(config: dict[str, Any]) -> None:
+    """Upload the built site using rsync after a successful build."""
+    settings = config.get("deploy")
+    if not settings:
+        return
+    if not isinstance(settings, dict):
+        raise ClickException("deploy must be a table")
+    host = settings.get("host")
+    path = settings.get("path")
+    if not isinstance(host, str) or not host:
+        raise ClickException("deploy.host must be a non-empty string")
+    if not isinstance(path, str) or not path:
+        raise ClickException("deploy.path must be a non-empty string")
+    options = settings.get("options", ["-rlpt", "--delete"])
+    if not isinstance(options, list) or not all(
+        isinstance(option, str) for option in options
+    ):
+        raise ClickException("deploy.options must be a list of strings")
+    site_dir = Path(config["root_dir"], config["site_dir"]).resolve()
+    if not site_dir.is_dir():
+        raise ClickException(f"Site directory does not exist: {site_dir}")
+    command = ["rsync", *options]
+    if rsync_path := settings.get("rsync_path"):
+        if not isinstance(rsync_path, str):
+            raise ClickException("deploy.rsync_path must be a string")
+        command.append(f"--rsync-path={rsync_path}")
+    if ssh := settings.get("ssh"):
+        if not isinstance(ssh, str):
+            raise ClickException("deploy.ssh must be a string")
+        command.extend(["-e", ssh])
+    command.extend([f"{site_dir}/", f"{host}:{path}/"])
+    subprocess.run(command, check=True)
+    print(f"Deployed site to {host}:{path}")
+
 
 # ----------------------------------------------------------------------------
 # Commands
@@ -79,6 +121,9 @@ def execute_build(config_file: str | None, **kwargs: Any) -> None:
     # Build project in Rust runtime, calling back into Python when necessary,
     # e.g., to parse MkDocs configuration format or render Markdown
     build(os.path.abspath(config_file), kwargs)
+
+    # Deploy after the build completed successfully
+    deploy(get_config())
 
 
 @cli.command(name="serve")

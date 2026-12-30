@@ -578,6 +578,7 @@ def _validate_core_settings(config: dict) -> list[str]:
             "hooks",
             "google_analytics",
             "pages",
+            "deploy",
             "config_file_path",
             "mdx_configs",
         }
@@ -586,6 +587,7 @@ def _validate_core_settings(config: dict) -> list[str]:
     types.update(dict.fromkeys(list_settings, list))
     types.update(dict.fromkeys(bool_settings, bool))
     types["extra"] = dict
+    types["deploy"] = dict
     diagnostics = []
     for key, value in config.items():
         if key not in known:
